@@ -1,14 +1,15 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Complaint = require("../models/Complaint");
-const { requireAdmin } = require("../middleware/requireAdmin");
+const { requireAdmin, requireSuperAdmin } = require("../middleware/requireAdmin");
 const { upload } = require("../middleware/upload");
 const { removeUploadedImage, uploadedImagePath } = require("../utils/images");
+const { getComplaintScope } = require("../utils/adminScope");
 
 const router = express.Router();
 
-router.get("/", requireAdmin, async (_request, response) => {
-  const data = await Complaint.find().sort({ createdAt: -1 }).lean();
+router.get("/", requireAdmin, async (request, response) => {
+  const data = await Complaint.find(getComplaintScope(request.admin)).sort({ createdAt: -1 }).lean();
   response.json({ data });
 });
 
@@ -25,7 +26,10 @@ router.get("/:id", requireAdmin, async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "गुनासो पहिचान मान्य छैन।" });
   }
-  const data = await Complaint.findById(request.params.id).lean();
+  const data = await Complaint.findOne({
+    _id: request.params.id,
+    ...getComplaintScope(request.admin),
+  }).lean();
   if (!data) return response.status(404).json({ message: "गुनासो भेटिएन।" });
   response.json({ data });
 });
@@ -84,8 +88,8 @@ router.patch("/:id/status", requireAdmin, async (request, response) => {
   if (!["pending", "completed", "cancelled"].includes(status)) {
     return response.status(400).json({ message: "गुनासोको अवस्था मान्य छैन।" });
   }
-  const complaint = await Complaint.findByIdAndUpdate(
-    request.params.id,
+  const complaint = await Complaint.findOneAndUpdate(
+    { _id: request.params.id, ...getComplaintScope(request.admin) },
     { $set: { status } },
     { new: true, runValidators: true },
   );
@@ -93,7 +97,7 @@ router.patch("/:id/status", requireAdmin, async (request, response) => {
   response.json({ data: complaint });
 });
 
-router.delete("/:id", requireAdmin, async (request, response) => {
+router.delete("/:id", requireAdmin, requireSuperAdmin, async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "गुनासो पहिचान मान्य छैन।" });
   }

@@ -2,7 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const TouristPlace = require("../models/TouristPlace");
 const { upload } = require("../middleware/upload");
-const { requireAdmin } = require("../middleware/requireAdmin");
+const { requireAdmin, requireSuperAdmin } = require("../middleware/requireAdmin");
 const { removeUploadedImage, uploadedImagePath } = require("../utils/images");
 
 const router = express.Router();
@@ -13,7 +13,7 @@ router.get("/", async (_request, response) => {
   response.json({ data });
 });
 
-router.post("/", requireAdmin, upload.single("image"), async (request, response) => {
+router.post("/", requireAdmin, requireSuperAdmin, upload.single("image"), async (request, response) => {
   const data = new TouristPlace({
     ...Object.fromEntries(editableFields.map((field) => [field, request.body[field]])),
     image: uploadedImagePath(request.file),
@@ -27,7 +27,7 @@ router.post("/", requireAdmin, upload.single("image"), async (request, response)
   response.status(201).json({ data });
 });
 
-router.put("/:id", requireAdmin, upload.single("image"), async (request, response) => {
+router.put("/:id", requireAdmin, requireSuperAdmin, upload.single("image"), async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     await removeUploadedImage(uploadedImagePath(request.file));
     return response.status(400).json({ message: "पर्यटन स्थलको पहिचान मान्य छैन।" });
@@ -53,7 +53,7 @@ router.put("/:id", requireAdmin, upload.single("image"), async (request, respons
   response.json({ data: place });
 });
 
-router.delete("/:id", requireAdmin, async (request, response) => {
+router.delete("/:id", requireAdmin, requireSuperAdmin, async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "पर्यटन स्थलको पहिचान मान्य छैन।" });
   }

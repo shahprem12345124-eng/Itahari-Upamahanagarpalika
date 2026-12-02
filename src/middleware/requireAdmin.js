@@ -1,31 +1,46 @@
-const crypto = require("node:crypto");
-const { getAdminTokenSecret } = require("../utils/adminCredentials");
-
-const TOKEN_LIFETIME_SECONDS = 8 * 60 * 60;
+const WardAdminCredential = require("../models/WardAdminCredential");
+const {
+  getAdminTokenSecret,
+  parseAdminToken,
+  verifyAdminToken,
+} = require("../utils/adminCredentials");
 
 async function requireAdmin(request, response, next) {
-  const signingSecret = await getAdminTokenSecret();
-  if (!signingSecret) return response.status(503).json({ message: "ADMIN_PASSWORD is not configured." });
-
   const authorization = request.get("authorization") || "";
-  const [scheme, token] = authorization.split(" ");
-  const [issuedAt, signature] = token?.split(".") || [];
-  if (scheme !== "Bearer" || !/^\d+$/.test(issuedAt || "") || !/^[a-f0-9]{64}$/.test(signature || "")) {
+  const [scheme, token, extra] = authorization.split(" ");
+  const parsed = parseAdminToken(token);
+  if (scheme !== "Bearer" || extra !== undefined || !parsed) {
     return response.status(401).json({ message: "Administrator sign-in is required." });
   }
 
-  const timestamp = Number(issuedAt);
-  const now = Math.floor(Date.now() / 1000);
-  if (timestamp > now + 60 || now - timestamp > TOKEN_LIFETIME_SECONDS) {
-    return response.status(401).json({ message: "Administrator session has expired. Sign in again." });
+  let signingSecret;
+  if (parsed.role === "ward_admin") {
+    const credential = await WardAdminCredential.findOne({ wardNumber: parsed.wardNumber })
+      .select("passwordHash")
+      .lean();
+    signingSecret = credential?.passwordHash;
+    if (!signingSecret) {
+      return response.status(401).json({ message: "Administrator sign-in is required." });
+    }
+  } else {
+    signingSecret = await getAdminTokenSecret();
+    if (!signingSecret) {
+      return response.status(503).json({ message: "Administrator sign-in is not configured." });
+    }
   }
-
-  const expected = crypto.createHmac("sha256", signingSecret).update(issuedAt).digest();
-  const provided = Buffer.from(signature, "hex");
-  if (!crypto.timingSafeEqual(expected, provided)) {
+  const admin = verifyAdminToken(token, signingSecret);
+  if (!admin) {
     return response.status(401).json({ message: "Administrator sign-in is required." });
+  }
+  request.admin = admin;
+  next();
+}
+
+function requireSuperAdmin(request, response, next) {
+  if (request.admin?.role !== "super_admin") {
+    return response.status(403).json({ message: "Only the super administrator can perform this action." });
   }
   next();
 }
 
-module.exports = { requireAdmin };
+module.exports = { requireAdmin, requireSuperAdmin };

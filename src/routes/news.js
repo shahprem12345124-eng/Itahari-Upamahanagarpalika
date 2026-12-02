@@ -2,7 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const News = require("../models/News");
 const { upload } = require("../middleware/upload");
-const { requireAdmin } = require("../middleware/requireAdmin");
+const { requireAdmin, requireSuperAdmin } = require("../middleware/requireAdmin");
 const { removeUploadedImage, uploadedImagePath } = require("../utils/images");
 
 const router = express.Router();
@@ -21,7 +21,7 @@ router.get("/:id", async (request, response) => {
   response.json({ data });
 });
 
-router.post("/", requireAdmin, upload.single("image"), async (request, response) => {
+router.post("/", requireAdmin, requireSuperAdmin, upload.single("image"), async (request, response) => {
   const data = new News({
     title: request.body.title,
     titleEn: request.body.titleEn,
@@ -42,7 +42,7 @@ router.post("/", requireAdmin, upload.single("image"), async (request, response)
   response.status(201).json({ data });
 });
 
-router.put("/:id", requireAdmin, upload.single("image"), async (request, response) => {
+router.put("/:id", requireAdmin, requireSuperAdmin, upload.single("image"), async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     await removeUploadedImage(uploadedImagePath(request.file));
     return response.status(400).json({ message: "समाचार पहिचान मान्य छैन।" });
@@ -71,7 +71,7 @@ router.put("/:id", requireAdmin, upload.single("image"), async (request, respons
   response.json({ data: news });
 });
 
-router.delete("/:id", requireAdmin, async (request, response) => {
+router.delete("/:id", requireAdmin, requireSuperAdmin, async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "समाचार पहिचान मान्य छैन।" });
   }
