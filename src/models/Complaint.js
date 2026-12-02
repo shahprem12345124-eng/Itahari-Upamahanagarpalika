@@ -22,6 +22,7 @@ const complaintSchema = new mongoose.Schema(
       enum: ["pending", "completed", "cancelled"],
       default: "pending",
     },
+    reviewMessage: { type: String, trim: true, maxlength: 1000, default: "" },
     location: { type: complaintLocationSchema, default: undefined },
   },
   { timestamps: true },

@@ -17,9 +17,16 @@ router.get("/track/:id", async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "गुनासो सन्दर्भ नम्बर मान्य छैन।" });
   }
-  const complaint = await Complaint.findById(request.params.id).select("status createdAt").lean();
+  const complaint = await Complaint.findById(request.params.id).select("status createdAt reviewMessage").lean();
   if (!complaint) return response.status(404).json({ message: "यस सन्दर्भ नम्बरको गुनासो भेटिएन।" });
-  response.json({ data: { id: complaint._id, status: complaint.status || "pending", createdAt: complaint.createdAt } });
+  response.json({
+    data: {
+      id: complaint._id,
+      status: complaint.status || "pending",
+      createdAt: complaint.createdAt,
+      reviewMessage: complaint.reviewMessage || "",
+    },
+  });
 });
 
 router.get("/:id", requireAdmin, async (request, response) => {
@@ -84,13 +91,21 @@ router.patch("/:id/status", requireAdmin, async (request, response) => {
   if (!mongoose.isValidObjectId(request.params.id)) {
     return response.status(400).json({ message: "गुनासो पहिचान मान्य छैन।" });
   }
-  const { status } = request.body || {};
+  const body = request.body || {};
+  const { status, reviewMessage } = body;
   if (!["pending", "completed", "cancelled"].includes(status)) {
     return response.status(400).json({ message: "गुनासोको अवस्था मान्य छैन।" });
   }
+  const update = { status };
+  if (Object.prototype.hasOwnProperty.call(body, "reviewMessage")) {
+    if (typeof reviewMessage !== "string" || reviewMessage.length > 1000) {
+      return response.status(400).json({ message: "समीक्षा सन्देश मान्य छैन।" });
+    }
+    update.reviewMessage = reviewMessage.trim();
+  }
   const complaint = await Complaint.findOneAndUpdate(
     { _id: request.params.id, ...getComplaintScope(request.admin) },
-    { $set: { status } },
+    { $set: update },
     { new: true, runValidators: true },
   );
   if (!complaint) return response.status(404).json({ message: "गुनासो भेटिएन।" });
